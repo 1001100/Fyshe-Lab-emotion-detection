@@ -118,6 +118,19 @@ def activated_neuron(dictionary):
 
 
 
+#Are there more than one number of max values in each tensor per layer???
+
+#find total number of neurons activated
+#find max and min of neurons 
+
+#create an average of activations among large sets of text, with positive and negative activations. 
+#stanford sentiment treebank datasaet - find dataset with emotion classifiers 
+
+#If time, find a count of neurons based on 
+
+#Is the value of the of the neuron activation 
+
+
 
 
         
