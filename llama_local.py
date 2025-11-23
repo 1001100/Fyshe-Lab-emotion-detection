@@ -4,6 +4,11 @@ import torch.nn as nn
 import torch
 import json
 import re
+import neuron_activation as na
+import matplotlib.pyplot as plt
+import seaborn as sns
+from scipy.stats import norm
+import numpy as np
 
 model_id = 'Qwen/Qwen2-7B-Instruct'
 model = AutoModelForCausalLM.from_pretrained(model_id, device_map='auto', torch_dtype='auto')
@@ -83,9 +88,6 @@ original_message = tokenizer.decode(lst[0])
 print(lst.shape) --- Outputs torch.Size([1, 81])'''
 
 
-print(hidden_representation["model.layers.0.down_proj"].shape) # --- Outputs torch.Size([1, 1, 3584])
-
-
 """
 Model inputs input.shape of [1, 81] representing one sequence, and 81 different words transformed to tokens. When we extract tensor after down_proj,
 it has shape of [1, 1, 3584] 
@@ -97,38 +99,70 @@ From what I found, it is pooling the expected tensor of [1, 81, 3584] down to [1
 running a classification query, so the [CLS] token can represent the sequence more efficiently. 
 """
 
-def activated_neuron(dictionary):
 
-    '''
-    takes a dictionary of keys representing names of layers and values representing tensors corresponding to that layer
+#Creating graph of bell curves of activations
+# --- Useful to find the difference in neuron activations per layer per text input difference
 
-    for each tensor:
-    - finds the highest value in the tensor, with the index of that highest value
+mean, stdev = (na.layer_distribution(hidden_representation))
 
-    returns dictionary of keys representing names of layers, and values are list of [index, value] (index, value are stripped of tensor syntax)
-    '''
-    neuron_act = {}
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 10))
 
-    for key, value in dictionary.items():
-        val = torch.max(dictionary[key])
-        index = torch.argmax(dictionary[key])
-        neuron_act[key] = [index.item(), val.item()]
+x_min_1 = np.min(mean - 3*stdev)
+x_max_1 = np.max(mean + 3*stdev)
 
-    return neuron_act
+x_1 = np.linspace(x_min_1, x_max_1, 500)
+
+colors = plt.cm.viridis(np.linspace(0, 1, len(mean)))
+
+for i, (m, s) in enumerate(zip(mean, stdev)):
+    y = norm.pdf(x_1, loc=m, scale=s)
+    ax1.plot(x_1, y, color=colors[i], label=f'Layer {i+1}')
+
+ax1.set_xlabel("Neuron Activations")
+ax1.set_ylabel("Probability")
+
+ax1.set_title("Overlapping Curves for Probability of Nueron Activation by layer")
+ax1.legend(fontsize=6)
+ax1.grid(True)
+
+#Create graph of line
+
+percent_values = na.percent_activations([hidden_representation], 0.8)
+
+print(len(percent_values))
+
+x_values = range(len(percent_values))
+
+for i, prcnt in enumerate(percent_values):
+    ax2.plot(x_values, prcnt, marker="o", linewidth=1)
+
+ax2.set_xlabel("Layers")
+ax2.set_ylabel("Activations per Layer")
+ax2.set_title("Neuron Activation per Layer for Different Emotions")
+ax2.set_xticks(layers)
+ax2.set_xticklabels([f'Layer {i+1}' for i in layers])
+ax.grid(True)
+
+plt.show()
 
 
 
-#Are there more than one number of max values in each tensor per layer???
+   
 
-#find total number of neurons activated
-#find max and min of neurons 
 
-#create an average of activations among large sets of text, with positive and negative activations. 
-#stanford sentiment treebank datasaet - find dataset with emotion classifiers 
 
-#If time, find a count of neurons based on 
 
-#Is the value of the of the neuron activation 
+
+
+
+
+
+
+
+
+
+
+
 
 
 
