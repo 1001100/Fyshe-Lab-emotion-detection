@@ -125,7 +125,9 @@ ax1.set_title("Overlapping Curves for Probability of Nueron Activation by layer"
 ax1.legend(fontsize=6)
 ax1.grid(True)
 
-#Create graph of line
+#Create graph with lines representing activations per layer 
+#-- IN PROGRESS
+# Need more text inputs and testing
 
 percent_values = na.percent_activations([hidden_representation], 0.8)
 
@@ -144,6 +146,8 @@ ax2.set_xticklabels([f'Layer {i+1}' for i in layers])
 ax.grid(True)
 
 plt.show()
+
+
 
 
 
