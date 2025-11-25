@@ -1,6 +1,7 @@
 import torch 
 import torch.nn as nn
 import numpy as np
+import pandas as pd
 
 
 '''
@@ -78,13 +79,19 @@ def percent_activations(lst_dictionaries, threshold):
         pooled_activations = np.sum(bin_activations, axis=0)
         percent_per_neuron = np.divide(pooled_activations, num_inputs)
 
-        threshold_activated = np.mean2(percent_activated >= threshold)
-        results_per_input.append(threshold_activated)
+        threshold_activated = np.mean(percent_per_neuron >= threshold)
+        percent_activated.append(threshold_activated)
 
     
     return percent_activated
         
-#Update git comments
+
+
+
+
+
+
+
 
 
 
