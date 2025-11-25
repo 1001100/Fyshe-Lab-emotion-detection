@@ -9,6 +9,9 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from scipy.stats import norm
 import numpy as np
+import pandas as pd
+
+
 
 model_id = 'Qwen/Qwen2-7B-Instruct'
 model = AutoModelForCausalLM.from_pretrained(model_id, device_map='auto', torch_dtype='auto')
@@ -34,17 +37,22 @@ for i in range(num_blocks):
     model.model.layers[i].register_forward_hook(get_activation(f"model.layers.{i}.down_proj"))
         
 
-#Classify categories
+'''
+Classify categories
+GoEmotions has strong dataset with 27 different emotions that could be categorized onto 5-8 emotions for purposes we need
 
+https://research.google/blog/goemotions-a-dataset-for-fine-grained-emotion-classification/
+
+'''
 categories = ['Postive', 'Neutral', 'Negative']
 
 text_to_label = 'I really enjoyed the movie, it was fantastic!'
 
-#Build prompt for classification 
- 
+
 prompt = f"""
 You are a sentiment classifier. For the following text, respond with a JSON dictionary with each of the categories 
-{categories} as keys and 0 or 1 as values indicating whether the sentiment applies. 
+{categories} as keys and 0 or 1 as values indicating whether the sentiment applies.
+
 
 Text: \"{text_to_label}\"
 """
@@ -125,25 +133,27 @@ ax1.set_title("Overlapping Curves for Probability of Nueron Activation by layer"
 ax1.legend(fontsize=6)
 ax1.grid(True)
 
+plt.figtext(0.28, 0.83, "*Way to visualize standard deviation \n at each level", ha="center", fontsize = 10)
+
 #Create graph with lines representing activations per layer 
 #-- IN PROGRESS
 # Need more text inputs and testing
 
 percent_values = na.percent_activations([hidden_representation], 0.8)
 
-print(len(percent_values))
 
-x_values = range(len(percent_values))
+layers = range(len(percent_values))
 
-for i, prcnt in enumerate(percent_values):
-    ax2.plot(x_values, prcnt, marker="o", linewidth=1)
+
+    
+ax2.plot(layers, percent_values, marker="o", linewidth=1)
 
 ax2.set_xlabel("Layers")
-ax2.set_ylabel("Activations per Layer")
+ax2.set_ylabel("% Activated per Layer")
 ax2.set_title("Neuron Activation per Layer for Different Emotions")
 ax2.set_xticks(layers)
-ax2.set_xticklabels([f'Layer {i+1}' for i in layers])
-ax.grid(True)
+ax2.set_xticklabels([f'{i+1}' for i in layers])
+ax2.grid(True)
 
 plt.show()
 
