@@ -18,72 +18,97 @@ model = AutoModelForCausalLM.from_pretrained(model_id, device_map='auto', torch_
 tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code = True)
 
 
-#Function extracts hidden representations from model
+# Function establishes hooks to extract hidden representations from model after down projection layer
 
-num_blocks = len(model.model.layers)
+hidden_representation = {} # much easier to keep as a global variable
 
-hidden_representation = {}
+def set_hooks():
 
-def get_activation(name):
-    def hook(model, input, output):
-        hidden_representation[name] = output.detach()        
-    return hook
+    def get_activation(name):
+        def hook(model, input, output):
+            hidden_representation[name] = output.detach()       
+        return hook
 
-
-
-
-for i in range(num_blocks):
+    num_blocks = len(model.model.layers)
     
-    model.model.layers[i].register_forward_hook(get_activation(f"model.layers.{i}.down_proj"))
+    for i in range(num_blocks):
+        
+        model.model.layers[i].register_forward_hook(get_activation(f"model.layers.{i}.down_proj"))
+    
+    return hidden_representation
+
+
+# Establishing text and prompt conditions
+
+def text_input():
+
+    text_input_pos = [
+        'I really enjoyed the movie, it was fantastic!', 
+        'That was an amazing restuarant, the food was great!'
+    ]
+
+    text_input_neg = [
+
+    ]
+
+    text_inputs = text_input_pos + text_input_neg
+    
+    return text_inputs
+    
+
+def call_model():
+
+    lst_hidden_representations = []
+
+    categories = ['Postive', 'Neutral', 'Negative']
+
+    text_inputs = text_input()
+
+    for sent in text_inputs:
+
+        prompt = f"""
+        Text: \"{sent}\"
+        """
+
+        system_message = f"You are a helpful sentiment classifier assistant. For the following text, respond with a JSON dictionary with each of the\
+            categories {categories} as keys and 0 or 1 as values indicating whether the sentiment applies.."
+
+        #Chat template
+        messages = [
+            {"role":"system", "content": system_message}, 
+            {"role":"user", "content":prompt}
+        ]
+        text_input_token = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+
+        inputs = tokenizer(text_input_token, return_tensors="pt").to(model.device)
+
+        outputs = model.generate(
+            inputs.input_ids,
+            max_new_tokens = 100,
+            temperature = 1e-10,
+
+            eos_token_id=tokenizer.eos_token_id, 
+            #pad_token_id=tokenizer.eos_token_id,
+        )
+
+        decoded = tokenizer.decode(outputs[0], skip_special_tokens=True)
+
+        match = re.search(r"\{.*\}", decoded, re.DOTALL)
+
         
 
-'''
-Classify categories
-GoEmotions has strong dataset with 27 different emotions that could be categorized onto 5-8 emotions for purposes we need
+        if match: 
+            try:
+                labels = json.loads(match.group(0))
+            except json.JSONDecodeError as e:
+                print(f"JSON Error: {e}")
+                print(f"Problematic string: {repr(match.group(0))}")
+        else: 
+            print("error")
 
-https://research.google/blog/goemotions-a-dataset-for-fine-grained-emotion-classification/
+        lst_hidden_representations.append(hidden_representation.copy())
 
-'''
-categories = ['Postive', 'Neutral', 'Negative']
-
-text_to_label = 'I really enjoyed the movie, it was fantastic!'
-
-
-prompt = f"""
-You are a sentiment classifier. For the following text, respond with a JSON dictionary with each of the categories 
-{categories} as keys and 0 or 1 as values indicating whether the sentiment applies.
-
-
-Text: \"{text_to_label}\"
-"""
-
-#Chat template
-messages = [
-    {"role":"system", "content":"You are a helpful assistant."}, 
-    {"role":"user", "content":prompt}
-]
-text_input = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-
-inputs = tokenizer(text_input, return_tensors="pt").to(model.device)
-
-outputs = model.generate(
-    inputs.input_ids,
-    max_new_tokens = 100,
-    temperature = 1e-10,
-
-    eos_token_id=tokenizer.eos_token_id, 
-    #pad_token_id=tokenizer.eos_token_id,
-)
-
-#To better visualize what is being fed in the model
-
-decoded = tokenizer.decode(outputs[0], skip_special_tokens=True)
-
-match = re.search(r"\{.*\}", decoded, re.DOTALL)
-if match: 
-    labels = json.loads(match.group(0))
-else: 
-    print("error")
+    return lst_hidden_representations
 
 
 '''
@@ -111,54 +136,59 @@ running a classification query, so the [CLS] token can represent the sequence mo
 #Creating graph of bell curves of activations
 # --- Useful to find the difference in neuron activations per layer per text input difference
 
-mean, stdev = (na.layer_distribution(hidden_representation))
+def plot_prob_dens_curve_(ax, hidden_representation):
+    mean, stdev = (na.layer_distribution(hidden_representation))
 
-fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 10))
+    x_min_1 = np.min(mean - 3*stdev)
+    x_max_1 = np.max(mean + 3*stdev)
 
-x_min_1 = np.min(mean - 3*stdev)
-x_max_1 = np.max(mean + 3*stdev)
+    x_1 = np.linspace(x_min_1, x_max_1, 500)
 
-x_1 = np.linspace(x_min_1, x_max_1, 500)
+    colors = plt.cm.viridis(np.linspace(0, 1, len(mean)))
 
-colors = plt.cm.viridis(np.linspace(0, 1, len(mean)))
+    for i, (m, s) in enumerate(zip(mean, stdev)):
+        y = norm.pdf(x_1, loc=m, scale=s)
+        ax.plot(x_1, y, color=colors[i], label=f'Layer {i+1}')
 
-for i, (m, s) in enumerate(zip(mean, stdev)):
-    y = norm.pdf(x_1, loc=m, scale=s)
-    ax1.plot(x_1, y, color=colors[i], label=f'Layer {i+1}')
+    ax.set_xlabel("Neuron Activations")
+    ax.set_ylabel("Probability")
 
-ax1.set_xlabel("Neuron Activations")
-ax1.set_ylabel("Probability")
+    ax.set_title("Overlapping Curves for Probability of Nueron Activation by layer")
+    ax.legend(fontsize=6)
+    ax.grid(True)
 
-ax1.set_title("Overlapping Curves for Probability of Nueron Activation by layer")
-ax1.legend(fontsize=6)
-ax1.grid(True)
-
-plt.figtext(0.28, 0.83, "*Way to visualize standard deviation \n at each level", ha="center", fontsize = 10)
+    plt.figtext(0.28, 0.83, "*Way to visualize standard deviation \n at each level", ha="center", fontsize = 10)
 
 #Create graph with lines representing activations per layer 
 #-- IN PROGRESS
 # Need more text inputs and testing
 
-percent_values = na.percent_activations([hidden_representation], 0.8)
+def plot_activation_per_layer(ax, percent_values):
+
+    layers = range(len(percent_values))
+
+    ax.plot(layers, percent_values, marker="o", linewidth=1)
+
+    ax.set_xlabel("Layers")
+    ax.set_ylabel("% Activated per Layer")
+    ax.set_title("Neuron Activation per Layer for Different Emotions")
+    ax.set_xticks(layers)
+    ax.set_xticklabels([f'{i+1}' for i in layers])
+    ax.grid(True)
+
+    plt.show()
 
 
-layers = range(len(percent_values))
+set_hooks()
 
+lst_hidden_representations = call_model()
 
-    
-ax2.plot(layers, percent_values, marker="o", linewidth=1)
+percent_activations, number_of_activations = (na.percent_activations(lst_hidden_representations))
+l1_normalized = na.L1_normalization(percent_activations)
+print(number_of_activations)
+entropy_per_layer = na.entropy(l1_normalized)
 
-ax2.set_xlabel("Layers")
-ax2.set_ylabel("% Activated per Layer")
-ax2.set_title("Neuron Activation per Layer for Different Emotions")
-ax2.set_xticks(layers)
-ax2.set_xticklabels([f'{i+1}' for i in layers])
-ax2.grid(True)
-
-plt.show()
-
-
-
+print(entropy_per_layer)
 
 
    
