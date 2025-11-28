@@ -33,7 +33,7 @@ def set_hooks():
     
     for i in range(num_blocks):
         
-        model.model.layers[i].register_forward_hook(get_activation(f"model.layers.{i}.down_proj"))
+        model.model.layers[i].register_forward_hook(get_activation(f"model.layers.{i}.down_proj")) # set hooks for each layer after down_proj
     
     return hidden_representation
 
@@ -55,8 +55,14 @@ def text_input():
     
     return text_inputs
     
-
+#Calling the model on the text inputs above and the categories in function
 def call_model():
+    '''
+    runs the model with each input above, calling the text_input function to get inputs
+
+    return: a list of dictionaries, each dictionary correspond to text input, and has 28 key value pairs of hidden representation tensors for each layer 
+
+    '''
 
     lst_hidden_representations = []
 
@@ -111,27 +117,6 @@ def call_model():
     return lst_hidden_representations
 
 
-'''
-When decoding the token inputs, it returns the same statement. This would give reason that it is procesisng the whole prompt and 
-info, not just one word or letter
-
-lst = inputs['input_ids']
-original_message = tokenizer.decode(lst[0])
-
-print(lst.shape) --- Outputs torch.Size([1, 81])'''
-
-
-"""
-Model inputs input.shape of [1, 81] representing one sequence, and 81 different words transformed to tokens. When we extract tensor after down_proj,
-it has shape of [1, 1, 3584] 
-
--- In the layer embed_tokens, it creates embeddings for each token and outputs a tensor of size [1, 1, 3584] Between this process,
-it creates a vector of size 3584 for each token, so tensor size would be [1, 81, 3584]. - Quen model uses hidden size of 3584 -  
-
-From what I found, it is pooling the expected tensor of [1, 81, 3584] down to [1, 1, 3584] within the embedding layer because we are 
-running a classification query, so the [CLS] token can represent the sequence more efficiently. 
-"""
-
 
 #Creating graph of bell curves of activations
 # --- Useful to find the difference in neuron activations per layer per text input difference
@@ -178,17 +163,19 @@ def plot_activation_per_layer(ax, percent_values):
 
     plt.show()
 
+def main():
+    set_hooks()
 
-set_hooks()
+    lst_hidden_representations = call_model()
 
-lst_hidden_representations = call_model()
+    percent_activations, number_of_activations = (na.percent_activations(lst_hidden_representations))
+    l1_normalized = na.L1_normalization(percent_activations)
+    entropy_per_layer = na.entropy(l1_normalized)
+    
+    print(number_of_activations)
+    print(entropy_per_layer)
 
-percent_activations, number_of_activations = (na.percent_activations(lst_hidden_representations))
-l1_normalized = na.L1_normalization(percent_activations)
-print(number_of_activations)
-entropy_per_layer = na.entropy(l1_normalized)
-
-print(entropy_per_layer)
+main()
 
 
    
