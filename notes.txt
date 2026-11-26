@@ -1,7 +1,0 @@
-https://aclanthology.org/2025.findings-acl.806.pdf?utm_source=chatgpt.com
-
-In findings, they classify any neuron > 0 as activated
-
-They then compute activation patterns over many different text inputs, and find the frequency that each neuron is being activated within each layer
-They also find the average activation across all text inputs of a given emotion. This finds the trends of neurons that are consistently and strongly activated as 
-correlated to interpreting that emotion. 
